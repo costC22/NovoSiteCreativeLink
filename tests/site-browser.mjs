@@ -37,6 +37,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     for (const name of pages) {
       await page.goto(base + '/' + name);
+      assert.ok(await page.evaluate(() => window.gsap && !gsap.globalTimeline.getChildren().length), 'Reduced motion: ' + name);
       await page.evaluate(async () => { await document.fonts.ready; await Promise.all(Array.from(document.images).map(img => { img.loading = 'eager'; return img.decode().catch(() => {}); })); });
       const check = await page.evaluate(() => {
         const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
@@ -126,6 +127,44 @@ try {
     await page.screenshot({ path: path.join(output, `${width}-contact-success.png`), fullPage: true });
     await context.close();
   }
+  const motion = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+  const errors = [];
+  motion.on('pageerror', error => errors.push(error.message));
+  await motion.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', e => {
+      if (e.blockedURI === 'inline') throw new Error(e.violatedDirective);
+    });
+  });
+  await motion.goto(base, { waitUntil: 'domcontentloaded' });
+  const art = '.modern-hero-art img';
+  await motion.waitForFunction(selector => gsap.isTweening(selector), art);
+  await motion.waitForFunction(selector => !gsap.isTweening(selector), art);
+  await motion.mouse.move(1200, 320);
+  await motion.waitForFunction(selector => gsap.getProperty(selector, 'x') > 1, art);
+  await motion.locator('#home-planos').evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+  await motion.waitForFunction(() => gsap.isTweening('.home-price-item'));
+  await motion.emulateMedia({ reducedMotion: 'reduce' });
+  await motion.waitForFunction(() => !gsap.globalTimeline.getChildren().length);
+  assert.ok(await motion.locator('.home-price-item').evaluateAll(items => items.every(el => getComputedStyle(el).opacity === '1')));
+  await motion.setViewportSize({ width: 390, height: 844 });
+  await motion.emulateMedia({ reducedMotion: 'no-preference' });
+  await motion.goto(base + '/produtos.html');
+  for (let i = 0; i < 2; i++) {
+    await motion.locator('.menu-button').click();
+    await motion.waitForFunction(() => gsap.isTweening('header nav li'));
+    await motion.keyboard.press('Escape');
+    assert.equal(await motion.locator('header nav').isVisible(), false);
+  }
+  await motion.goto(base + '/briefing.html');
+  await motion.locator('#nextBtn').click();
+  await motion.waitForFunction(() => gsap.isTweening('.step.active h2'));
+  await motion.route('**/gsap.min.js', route => route.abort());
+  await motion.goto(base);
+  assert.equal(await motion.evaluate(() => typeof window.gsap), 'undefined');
+  await motion.locator('.menu-button').click();
+  await motion.locator('header .nav-cta a').click({ trial: true });
+  assert.deepEqual(errors, []);
+  await motion.close();
   await fs.writeFile(path.join(output, 'report.json'), JSON.stringify({ results, failures }, null, 2));
   assert.deepEqual(failures, [], JSON.stringify(failures, null, 2));
   console.log(JSON.stringify({ pages: pages.length, viewports: 5, checks: results.length, contact: 'validation, failure, invalid response, offline, duplicate prevention, success: passed', screenshots: output }));

@@ -21,7 +21,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH 
 const results = [];
 try {
   for (const [width, scale] of [[1440, 1], [1920, 2], [3840, 1], [1201, 1], [1101, 1], [1024, 2], [951, 1], [761, 1], [390, 3], [320, 1]]) {
-    const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: scale });
+    // Measure final layout, independent of the opening rotation.
+    const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: scale, reducedMotion: 'reduce' });
     const page = await context.newPage();
     const assets = [];
     page.on('response', response => { if (response.url().endsWith('.webp')) assets.push(response.url().split('/').pop()); });
