@@ -41,6 +41,7 @@ try {
       const check = await page.evaluate(() => {
         const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
         return {
+          themeLoaded: Array.from(document.styleSheets).some(sheet => sheet.href?.endsWith('/modern-2026.css')),
           overflow: document.documentElement.scrollWidth > innerWidth + 1,
           headings: document.querySelectorAll('h1').length,
           brokenImages: Array.from(document.images).filter(img => visible(img) && !img.naturalWidth).map(img => img.getAttribute('src')),
@@ -48,7 +49,7 @@ try {
           clippedText: Array.from(document.querySelectorAll('h1,h2,h3,h4,p,.cta-button,.home-price-action')).filter(el => visible(el) && el.scrollWidth > el.clientWidth + 3).map(el => el.textContent.trim().slice(0,70))
         };
       });
-      if (check.overflow || check.brokenImages.length || check.clippedText.length || !check.headings) failures.push({ width, name, ...check, links: undefined });
+      if (!check.themeLoaded || check.overflow || check.brokenImages.length || check.clippedText.length || !check.headings) failures.push({ width, name, ...check, links: undefined });
       if (width === 1440) {
         for (const href of check.links) {
           const url = new URL(href);
@@ -64,6 +65,9 @@ try {
         await page.locator('.menu-button').click();
         assert.equal(await page.locator('header nav').getAttribute('aria-hidden'), 'false');
         assert.equal(await page.locator('header nav').evaluate(el => getComputedStyle(el).filter), 'none');
+        const menu = await page.locator('header nav').boundingBox();
+        assert.ok(menu && menu.height >= page.viewportSize().height - menu.y - 1, 'Mobile menu must fill the remaining viewport');
+        await page.locator('header .nav-cta a').click({ trial: true });
         if (['index.html', 'produtos.html'].includes(name) && width === 390) await page.screenshot({ path: path.join(output, `${width}-menu-${name}.png`) });
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('.menu-button').getAttribute('aria-expanded'), 'false');
